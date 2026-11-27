@@ -1,0 +1,1114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reddit Scraper — Backoffice</title>
+<style>
+  :root {
+    --bg: #0b0d12; --panel: #12151d; --panel2: #191d28; --panel3: #202634;
+    --line: #232939; --text: #e2e6f0; --dim: #8b91a5; --accent: #5b8cff;
+    --accent-soft: rgba(91,140,255,.14); --accent2: #ff8a4f;
+    --key: #7ec3ff; --string: #e8a064; --number: #a3d491; --bool: #c79bf2;
+    --ok: #5fbf7a; --warn: #e8c264; --err: #e57373; --upvote: #ff4500;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; color: var(--text); background: var(--bg);
+         background-image:
+           radial-gradient(1100px 700px at 85% -10%, rgba(91,140,255,.07), transparent 60%),
+           radial-gradient(900px 600px at -10% 110%, rgba(255,138,79,.05), transparent 55%);
+         font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
+         display: flex; flex-direction: column; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: #262c3d; border-radius: 999px;
+                              border: 2px solid var(--bg); }
+  ::-webkit-scrollbar-thumb:hover { background: #323a52; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 4px; }
+
+  /* header */
+  header { flex: none; display: flex; align-items: center; justify-content: space-between;
+           padding: 11px 20px; background: rgba(18,21,29,.85);
+           border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 15px; margin: 0; font-weight: 650; display: flex; align-items: center; gap: 9px; }
+  .logo { display: inline-flex; align-items: center; justify-content: center;
+          width: 26px; height: 26px; border-radius: 8px; font-size: 12px; color: #fff;
+          background: linear-gradient(135deg, #ff4500, #ff8a4f); box-shadow: 0 4px 14px rgba(255,69,0,.25); }
+  header .dim { color: var(--dim); font-weight: 400; }
+  #status { font-size: 12px; color: var(--dim); display: flex; gap: 8px; align-items: center; }
+  .chip { background: var(--panel2); border: 1px solid var(--line); padding: 3px 10px;
+          border-radius: 999px; font-size: 11.5px; color: var(--dim); white-space: nowrap; }
+  .chip b { color: var(--text); font-weight: 600; }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+         background: var(--ok); margin-right: 6px; }
+  .dot.busy { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+
+  /* run banner */
+  #banner { flex: none; display: flex; align-items: center; gap: 10px;
+            padding: 10px 20px; font-size: 13px;
+            background: linear-gradient(90deg, #16243f, #1d3260);
+            border-bottom: 1px solid var(--accent);
+            animation: bannerPulse 1.8s ease-in-out infinite; }
+  #banner.done { background: #17301f; border-color: var(--ok); animation: none; }
+  #banner.fail { background: #341d21; border-color: var(--err); animation: none; }
+  #bannerText { font-weight: 600; }
+  #bannerTimer { color: var(--dim); font-variant-numeric: tabular-nums; }
+  #bannerStop { margin-left: auto; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.25);
+                color: #fff; padding: 4px 14px; border-radius: 999px; font-size: 12px; cursor: pointer; }
+  #bannerStop:hover { background: rgba(255,255,255,.16); }
+  .spinner { width: 14px; height: 14px; border: 2px solid rgba(255,255,255,.2);
+             border-top-color: #fff; border-radius: 50%; flex: none;
+             animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes bannerPulse {
+    0%, 100% { box-shadow: inset 0 -2px 0 rgba(91,140,255,.35); }
+    50% { box-shadow: inset 0 -4px 0 rgba(91,140,255,.85); }
+  }
+
+  main { display: flex; flex: 1; min-height: 0; }
+
+  /* left panel */
+  aside { width: 334px; min-width: 334px; background: var(--panel);
+          border-right: 1px solid var(--line); padding: 16px 16px 24px;
+          overflow-y: auto; transition: opacity .2s; }
+  aside.running { opacity: .45; pointer-events: none; filter: saturate(.6); }
+  label { display: block; font-size: 10.5px; text-transform: uppercase;
+          letter-spacing: .07em; color: var(--dim); margin: 14px 0 5px; font-weight: 600; }
+  input[type=text], input[type=url], input[type=number], select {
+    width: 100%; padding: 8px 10px; background: var(--panel2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px; font-size: 13px; outline: none;
+    transition: border-color .15s, box-shadow .15s; }
+  input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .row { display: flex; gap: 8px; }
+  .row > div { flex: 1; }
+  .hint { font-size: 11px; color: var(--dim); margin-top: 4px; }
+
+  .switchRow { display: flex; align-items: flex-start; gap: 10px; margin: 10px 0;
+               font-size: 12.5px; color: var(--text); cursor: pointer; }
+  .switch { position: relative; width: 34px; height: 20px; flex: none; }
+  .switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
+  .switch .track { position: absolute; inset: 0; background: var(--panel2);
+                   border: 1px solid var(--line); border-radius: 999px; transition: .15s; }
+  .switch .track::after { content: ""; position: absolute; width: 14px; height: 14px;
+                          border-radius: 50%; background: var(--dim); top: 2px; left: 2px; transition: .15s; }
+  .switch input:checked + .track { background: var(--accent-soft); border-color: var(--accent); }
+  .switch input:checked + .track::after { left: 16px; background: var(--accent); }
+
+  #run { width: 100%; margin-top: 18px; padding: 11px; border: 0; border-radius: 9px;
+         background: linear-gradient(135deg, #5b8cff, #7a5bff); color: #fff;
+         font-size: 14px; font-weight: 650; cursor: pointer;
+         box-shadow: 0 6px 20px rgba(91,140,255,.25);
+         transition: transform .12s, box-shadow .12s; }
+  #run:hover { transform: translateY(-1px); box-shadow: 0 8px 26px rgba(91,140,255,.35); }
+  #run:active { transform: translateY(0); }
+  #run:disabled { background: #2c3243; color: var(--dim); box-shadow: none; cursor: not-allowed; }
+  #runStatus { font-size: 12px; margin-top: 8px; min-height: 16px; color: var(--dim); }
+  #runStatus.err { color: var(--err); }
+
+  .protect { margin-top: 24px; padding: 13px 14px; border: 1px solid var(--line);
+             border-radius: 11px; background: var(--panel2); font-size: 11.5px;
+             color: var(--dim); line-height: 1.75; }
+  .protect b { color: var(--warn); }
+
+  /* tabs */
+  nav#tabs { flex: none; display: flex; gap: 6px; padding: 10px 16px 0;
+             border-bottom: 1px solid var(--line); background: transparent; }
+  nav#tabs button { background: var(--panel); border: 1px solid var(--line);
+                    border-radius: 999px; color: var(--dim); padding: 6px 16px;
+                    font-size: 12.5px; cursor: pointer; transition: .15s; }
+  nav#tabs button.active { background: var(--accent-soft); border-color: var(--accent); color: #cdd9ff; }
+
+  /* toolbar + summary */
+  #toolbar { display: flex; align-items: center; gap: 8px; padding: 8px 14px;
+             border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  #toolbar input#search { flex: 1; max-width: 320px; min-width: 130px; border-radius: 999px; padding-left: 14px; }
+  #matchCount { font-size: 12px; color: var(--warn); white-space: nowrap; }
+  #viewSwitch { display: flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+  #viewSwitch button { background: transparent; border: 0; color: var(--dim);
+                       padding: 5px 13px; font-size: 12px; cursor: pointer; transition: .12s; }
+  #viewSwitch button + button { border-left: 1px solid var(--line); }
+  #viewSwitch button.active { background: var(--accent-soft); color: #cdd9ff; }
+  #rdSort { width: auto; min-width: 120px; font-size: 12px; padding: 5px 8px; }
+  #toolbar label { margin: 0; display: flex; gap: 6px; align-items: center; font-size: 12px;
+                   color: var(--dim); text-transform: none; letter-spacing: 0; }
+  #toolbar .spacer { flex: 1; }
+  #meta { font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #toolbar button.small { background: var(--panel2); border: 1px solid var(--line);
+                          color: var(--text); padding: 5px 11px; border-radius: 999px;
+                          font-size: 11.5px; cursor: pointer; transition: .12s; }
+  #toolbar button.small:hover { border-color: var(--accent); background: var(--accent-soft); }
+
+  #summary { flex: none; display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 16px;
+             border-bottom: 1px solid var(--line); background: var(--panel2); }
+  #summary .chip { background: var(--panel3); }
+
+  /* content area */
+  #resultPane { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  #viewerWrap { flex: 1; overflow: auto; padding: 14px 18px; }
+  pre#viewer { margin: 0; background: var(--panel); border: 1px solid var(--line);
+               border-radius: 12px; padding: 14px 16px;
+               font: 12px/1.55 "SF Mono", Menlo, Consolas, monospace; color: var(--text); }
+  .j-key { color: var(--key); } .j-str { color: var(--string); }
+  .j-num { color: var(--number); } .j-bool { color: var(--bool); }
+  .j-null { color: var(--bool); font-style: italic; }
+  mark { background: #5f4a13; color: #ffe08a; border-radius: 2px; padding: 0 1px; }
+
+  /* table view */
+  .secTitle { margin: 2px 0 6px; font-size: 11px; text-transform: uppercase;
+              letter-spacing: .06em; color: var(--dim); font-weight: 600; }
+  .secTitle:not(:first-child) { margin-top: 24px; }
+  .dataTable { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .dataTable th { position: sticky; top: 0; z-index: 1; background: var(--panel);
+                  text-align: left; color: var(--dim); font-weight: 600; font-size: 10.5px;
+                  text-transform: uppercase; letter-spacing: .04em;
+                  border-bottom: 1px solid var(--line); padding: 8px 10px; white-space: nowrap; }
+  .dataTable th.sortable { cursor: pointer; user-select: none; }
+  .dataTable th.sortable:hover { color: var(--text); }
+  .dataTable th .arrow { color: var(--accent); }
+  .dataTable td { border-bottom: 1px solid var(--line); padding: 8px 10px; vertical-align: top; }
+  .dataTable tr:hover td { background: var(--panel2); }
+  .dataTable a { color: var(--key); text-decoration: none; }
+  .dataTable a:hover { text-decoration: underline; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; color: var(--number); }
+  .titleCell { min-width: 240px; max-width: 480px; }
+  .titleCell a { color: var(--text); font-weight: 500; }
+  .titleCell a:hover { color: var(--accent); }
+  .badgeSub { background: var(--panel3); border: 1px solid var(--line); padding: 1px 8px;
+              border-radius: 999px; font-size: 11px; color: var(--key); white-space: nowrap; }
+  .flair { background: #3a3320; color: var(--warn); padding: 1px 8px; border-radius: 999px;
+           font-size: 10.5px; white-space: nowrap; }
+  .snippet { color: var(--dim); max-width: 520px; }
+
+  /* reddit view */
+  #redditWrap { max-width: 880px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+  .rd-post { display: flex; background: #1a1a1b; border: 1px solid #343536;
+             border-radius: 4px; overflow: hidden; }
+  .rd-votes { flex: none; width: 40px; background: #161617; display: flex;
+              flex-direction: column; align-items: center; gap: 1px;
+              padding: 8px 0; font-size: 11px; }
+  .rd-votes .up { color: #ff4500; font-size: 15px; line-height: 1; }
+  .rd-votes .down { color: #5f6064; font-size: 15px; line-height: 1; }
+  .rd-votes .score { font-weight: 700; color: #d7dadc; font-variant-numeric: tabular-nums; }
+  .rd-thumb { flex: none; padding: 8px 0 8px 10px; }
+  .rd-thumb img { width: 56px; height: 56px; border-radius: 4px; object-fit: cover;
+                  background: #272729; display: block; }
+  .rd-content { flex: 1; min-width: 0; padding: 8px 12px 10px; }
+  .rd-meta { font-size: 12px; color: #818384; display: flex; gap: 5px;
+             flex-wrap: wrap; align-items: center; }
+  .rd-meta .sub { color: #d7dadc; font-weight: 700; text-decoration: none; }
+  .rd-meta .sub:hover { text-decoration: underline; }
+  .rd-title { font-size: 17px; margin: 4px 0 2px; line-height: 1.3; }
+  .rd-title a { color: #d7dadc; text-decoration: none; font-weight: 600; }
+  .rd-title a:hover { text-decoration: underline; }
+  .rd-flair { background: #272729; color: #ff8a4f; padding: 1px 8px;
+              border-radius: 999px; font-size: 11px; white-space: nowrap; }
+  .rd-selftext { font-size: 13px; color: #d7dadc; margin: 6px 0 0; white-space: pre-wrap;
+                 display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical;
+                 overflow: hidden; }
+  .rd-actions { display: flex; gap: 16px; margin-top: 8px; font-size: 12px; color: #818384; }
+  .rd-actions button, .rd-actions a, .rd-actions span { background: none; border: 0;
+      color: #818384; font-size: 12px; cursor: pointer; padding: 0; }
+  .rd-actions button:hover, .rd-actions a:hover { color: #d7dadc; text-decoration: none; }
+  .rd-comments { margin-top: 10px; border-top: 1px solid #343536; padding-top: 10px; }
+  .rd-thread { background: #1a1a1b; border: 1px solid #343536; border-radius: 4px; }
+  .rd-thread > .rd-post { border: 0; border-radius: 0; }
+  .rd-thread > .rd-comments { border-top: 1px solid #343536; margin: 0; padding: 10px 12px 12px; }
+  .rd-c-head { font-size: 12px; color: #818384; cursor: pointer; display: flex;
+               gap: 6px; flex-wrap: wrap; align-items: center; user-select: none; }
+  .rd-c-head .toggle { color: #6f7074; }
+  .rd-c-head .author { color: #4fbcff; font-weight: 600; }
+  .rd-c-head .pts { color: #d7dadc; }
+  .rd-c-body { font-size: 13px; color: #d7dadc; margin: 3px 0 6px; white-space: pre-wrap; }
+  .rd-c.collapsed .rd-c-body, .rd-c.collapsed .rd-children { display: none; }
+  .rd-children { margin-left: 4px; padding-left: 14px; border-left: 2px solid #343536;
+                 margin-top: 4px; }
+
+  /* sessions */
+  #sessionsPane { flex: 1; overflow: auto; padding: 16px 18px; }
+  .tableCard { background: var(--panel); border: 1px solid var(--line);
+               border-radius: 12px; overflow: hidden; }
+  #sessTable { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  #sessTable th { text-align: left; color: var(--dim); font-weight: 600; font-size: 10.5px;
+                  text-transform: uppercase; letter-spacing: .05em;
+                  border-bottom: 1px solid var(--line); padding: 10px; }
+  #sessTable td { border-bottom: 1px solid var(--line); padding: 9px 10px; vertical-align: top; }
+  #sessTable tr:last-child td { border-bottom: 0; }
+  #sessTable tr:hover td { background: var(--panel2); }
+  .src { color: var(--dim); font-size: 11.5px; }
+  .btns button { background: var(--panel2); border: 1px solid var(--line); color: var(--text);
+                 padding: 4px 10px; margin-right: 5px; border-radius: 999px; font-size: 11.5px;
+                 cursor: pointer; transition: .12s; }
+  .btns button:hover { border-color: var(--accent); color: #cdd9ff; }
+  .btns button.danger:hover { border-color: var(--err); color: var(--err); }
+
+  #empty { color: var(--dim); text-align: center; padding: 48px 20px; font-size: 13px; }
+  [hidden] { display: none !important; }
+
+  /* modal */
+  #modal { position: fixed; inset: 0; background: rgba(4,6,10,.6); backdrop-filter: blur(3px);
+           display: flex; align-items: center; justify-content: center; z-index: 50; }
+  #modalBox { background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+              padding: 22px 24px; width: 380px; max-width: 92vw;
+              box-shadow: 0 24px 70px rgba(0,0,0,.55); }
+  #modalBox h3 { margin: 0 0 8px; font-size: 15px; }
+  #modalBody { margin: 0; color: var(--dim); font-size: 13px; line-height: 1.6; }
+  .modalActions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+  .modalActions button { padding: 8px 18px; border-radius: 9px; font-size: 13px;
+                         font-weight: 600; cursor: pointer; }
+  #modalCancel { background: var(--panel2); border: 1px solid var(--line); color: var(--text); }
+  #modalCancel:hover { border-color: var(--dim); }
+  #modalOk { background: var(--err); border: 1px solid var(--err); color: #fff; }
+  #modalOk:hover { filter: brightness(1.15); }
+
+  /* toasts */
+  #toasts { position: fixed; right: 18px; bottom: 18px; display: flex;
+            flex-direction: column; gap: 8px; z-index: 60; }
+  .toast { background: var(--panel3); border: 1px solid var(--line); color: var(--text);
+           padding: 9px 15px; border-radius: 9px; font-size: 12.5px;
+           box-shadow: 0 10px 30px rgba(0,0,0,.45); animation: toastIn .18s ease; }
+  .toast.err { border-color: var(--err); }
+  .toast.out { opacity: 0; transform: translateY(4px); transition: .3s; }
+  @keyframes toastIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; } }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="logo">▲</span> Reddit Scraper <span class="dim">backoffice</span></h1>
+  <div id="status">
+    <span class="chip"><span class="dot" id="dot"></span><span id="srvState">ready</span></span>
+    <span class="chip">runs/hour <b id="runsH">0</b></span>
+    <span class="chip">runs/day <b id="runsD">0</b></span>
+  </div>
+</header>
+
+<div id="banner" hidden>
+  <span class="spinner" id="bannerSpin"></span>
+  <span id="bannerText"></span>
+  <span id="bannerTimer"></span>
+  <button id="bannerStop" hidden>◼ stop</button>
+</div>
+
+<main>
+  <aside id="panel">
+    <label>Mode</label>
+    <select id="mode">
+      <option value="subreddit">Subreddit posts</option>
+      <option value="query">Keyword search</option>
+      <option value="user">User posts</option>
+      <option value="post">Specific post + comments</option>
+    </select>
+
+    <div id="fSub" class="field">
+      <label id="subLabel">Subreddit</label>
+      <input type="text" id="subreddit" placeholder="webscraping">
+      <div class="hint" id="subHint">name without r/</div>
+    </div>
+
+    <div id="fQuery" class="field" hidden>
+      <label>Query</label>
+      <input type="text" id="query" placeholder="how to scrape reddit">
+      <div class="hint">scope it with a subreddit for reliable results</div>
+    </div>
+
+    <div id="fUser" class="field" hidden>
+      <label>User</label>
+      <input type="text" id="user" placeholder="someuser">
+      <div class="hint">name without u/</div>
+    </div>
+
+    <div id="fPost" class="field" hidden>
+      <label>Post URL</label>
+      <input type="url" id="post" placeholder="https://www.reddit.com/r/.../comments/...">
+    </div>
+
+    <div id="fSortTime">
+      <div class="row">
+        <div>
+          <label>Sort</label>
+          <select id="sort">
+            <option value="hot">hot</option>
+            <option value="new">new</option>
+            <option value="top">top</option>
+            <option value="rising" disabled>rising (live only)</option>
+          </select>
+        </div>
+        <div>
+          <label>Window</label>
+          <select id="time">
+            <option value="day">day</option>
+            <option value="week">week</option>
+            <option value="month" selected>month</option>
+            <option value="year">year</option>
+            <option value="all">all</option>
+          </select>
+        </div>
+      </div>
+      <div class="hint">window applies to sort=top; "hot" from the archive ≈ "new"</div>
+    </div>
+
+    <label>Limit</label>
+    <input type="number" id="limit" value="100" min="1" max="500">
+    <div class="hint" id="limitHint">max 500 (100 with comments)</div>
+
+    <label class="switchRow"><span class="switch">
+        <input type="checkbox" id="comments"><span class="track"></span></span>
+      <span>include comments<span class="hint">1 extra request per post → limit capped at 100</span></span>
+    </label>
+    <label class="switchRow"><span class="switch">
+        <input type="checkbox" id="live"><span class="track"></span></span>
+      <span>try live Reddit first<span class="hint">currently 403 for most IPs; off = archive only</span></span>
+    </label>
+
+    <button id="run">Run scrape</button>
+    <div id="runStatus"></div>
+    <div class="hint" style="margin-top:4px">⌘/Ctrl + Enter runs · "/" focuses search</div>
+
+    <div class="protect">
+      <b>Protection is on</b> — your IP can't get flagged by accident:<br>
+      · 1 run at a time, 10s cooldown between runs<br>
+      · max 30 runs/hour, 150 runs/day<br>
+      · request pacing forced to 1 req/s<br>
+      · archive-only by default (no live-Reddit 403 spam)<br>
+      · served on 127.0.0.1 only, unreachable from the network
+    </div>
+  </aside>
+
+  <section>
+    <nav id="tabs">
+      <button id="tabResult" class="active">Result</button>
+      <button id="tabSessions">Sessions</button>
+    </nav>
+
+    <div id="resultPane">
+      <div id="toolbar">
+        <input type="text" id="search" placeholder="search…  ( / )">
+        <span id="matchCount"></span>
+        <div id="viewSwitch">
+          <button data-view="json" class="active">JSON</button>
+          <button data-view="table">Table</button>
+          <button data-view="reddit">Reddit</button>
+        </div>
+        <select id="rdSort" hidden>
+          <option value="natural">natural order</option>
+          <option value="top">top score</option>
+          <option value="new">newest</option>
+        </select>
+        <label id="filterLinesLabel"><input type="checkbox" id="filterLines"> only matching lines</label>
+        <span class="spacer"></span>
+        <span id="meta">no result yet</span>
+        <button class="small" id="csvBtn" hidden>⬇ CSV</button>
+        <button class="small" id="dataBtn" hidden>💾 save to data/</button>
+        <button class="small" id="download" hidden>⬇ JSON</button>
+      </div>
+
+      <div id="summary" hidden></div>
+
+      <div id="viewerWrap" style="flex:1;overflow:auto;padding:14px 18px;">
+        <pre id="viewer">Run a scrape, or pick a session from the Sessions tab.</pre>
+        <div id="tableWrap" hidden></div>
+        <div id="redditWrap" hidden></div>
+      </div>
+    </div>
+
+    <div id="sessionsPane" hidden>
+      <div class="tableCard"><table id="sessTable">
+        <thead><tr>
+          <th>time</th><th>mode</th><th>target</th><th>source</th>
+          <th>items</th><th>took</th><th></th>
+        </tr></thead>
+        <tbody id="sessBody"></tbody>
+      </table></div>
+      <div id="empty" hidden>no sessions yet</div>
+    </div>
+  </section>
+</main>
+
+<div id="toasts"></div>
+
+<div id="modal" hidden>
+  <div id="modalBox">
+    <h3 id="modalTitle">Delete session?</h3>
+    <p id="modalBody"></p>
+    <div class="modalActions">
+      <button id="modalCancel">Cancel</button>
+      <button id="modalOk">Delete</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const PLACEHOLDER = "Run a scrape, or pick a session from the Sessions tab.";
+let currentSession = null;
+let currentView = "json";
+let rawText = "";
+let tableSort = { key: "score", dir: -1 };
+
+// ---------- mode switching -------------------------------------------------
+function modeSwitch() {
+  const m = $("mode").value;
+  $("fSub").hidden = !(m === "subreddit" || m === "query");
+  $("fQuery").hidden = m !== "query";
+  $("fUser").hidden = m !== "user";
+  $("fPost").hidden = m !== "post";
+  $("fSortTime").hidden = m === "post" || m === "user";
+  $("subLabel").textContent = m === "query" ? "Scope subreddit (optional)" : "Subreddit";
+  $("subHint").textContent = m === "query"
+    ? "strongly recommended — site-wide needs live/PullPush" : "name without r/";
+}
+$("mode").addEventListener("change", modeSwitch);
+modeSwitch();
+
+// ---------- toasts + confirm modal ------------------------------------------
+function toast(msg, isErr = false) {
+  const t = document.createElement("div");
+  t.className = "toast" + (isErr ? " err" : "");
+  t.textContent = msg;
+  $("toasts").appendChild(t);
+  setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 320); }, 2600);
+}
+
+function confirmModal(title, body, okLabel = "Delete") {
+  return new Promise(resolve => {
+    $("modalTitle").textContent = title;
+    $("modalBody").textContent = body;
+    $("modalOk").textContent = okLabel;
+    $("modal").hidden = false;
+    let settled = false;
+    const done = v => {
+      if (settled) return;
+      settled = true;
+      document.removeEventListener("keydown", onKey);
+      $("modal").hidden = true;
+      resolve(v);
+    };
+    const onKey = e => { if (e.key === "Escape") done(false); };
+    document.addEventListener("keydown", onKey);
+    $("modalOk").onclick = () => done(true);
+    $("modalCancel").onclick = () => done(false);
+    $("modal").onclick = e => { if (e.target === $("modal")) done(false); };
+  });
+}
+
+// ---------- health / status ------------------------------------------------
+async function pollHealth() {
+  try {
+    const h = await (await fetch("/api/health")).json();
+    $("runsH").textContent = `${h.runsLastHour}/${h.maxRunsPerHour}`;
+    $("runsD").textContent = `${h.runsToday}/${h.maxRunsPerDay}`;
+    $("dot").className = "dot" + (h.busy ? " busy" : "");
+    $("srvState").textContent = h.busy ? "running" : (h.cooldownSecs > 0 ? `cooldown ${h.cooldownSecs}s` : "ready");
+    setPanelLock(h.busy || localRunActive);
+    if (h.busy && !localRunActive &&
+        (bannerMode === "hidden" || bannerMode === "foreign"))
+      showBanner("foreign", "A scrape is running in another tab — waiting for it to finish…", false);
+    if (!h.busy && !localRunActive && bannerMode === "foreign") hideBanner();
+  } catch (_) {
+    $("srvState").textContent = "server unreachable";
+    $("dot").className = "dot busy";
+  }
+}
+setInterval(pollHealth, 3000);
+
+// ---------- run banner + panel lock ------------------------------------------
+let localRunActive = false;
+let bannerMode = "hidden";     // hidden | run | foreign | done | fail
+let bannerTimer = null;
+let bannerHideTimer = null;
+let runStartedAt = 0;
+
+function setPanelLock(locked) {
+  $("panel").classList.toggle("running", locked);
+  $("run").disabled = locked;
+}
+
+function showBanner(mode, text, withTimer) {
+  bannerMode = mode;
+  clearTimeout(bannerHideTimer);
+  const b = $("banner");
+  b.hidden = false;
+  b.className = mode === "done" ? "done" : mode === "fail" ? "fail" : "";
+  $("bannerSpin").style.display = withTimer ? "" : "none";
+  $("bannerText").textContent = text;
+  $("bannerTimer").textContent = "";
+  $("bannerStop").hidden = mode !== "run";
+  $("bannerStop").disabled = false;
+  if (withTimer) {
+    runStartedAt = Date.now();
+    clearInterval(bannerTimer);
+    bannerTimer = setInterval(() => {
+      $("bannerTimer").textContent = "· " +
+        Math.round((Date.now() - runStartedAt) / 1000) + "s";
+    }, 500);
+  } else clearInterval(bannerTimer);
+}
+
+function hideBanner() {
+  clearInterval(bannerTimer);
+  clearTimeout(bannerHideTimer);
+  bannerMode = "hidden";
+  $("banner").hidden = true;
+}
+
+function endRunBanner(ok, text) {
+  clearInterval(bannerTimer);
+  bannerMode = ok ? "done" : "fail";
+  const b = $("banner");
+  b.hidden = false;
+  b.className = ok ? "done" : "fail";
+  $("bannerSpin").style.display = "none";
+  $("bannerStop").hidden = true;
+  $("bannerText").textContent = text;
+  $("bannerTimer").textContent = "";
+  bannerHideTimer = setTimeout(() => {
+    if (bannerMode === "done" || bannerMode === "fail") hideBanner();
+  }, ok ? 4000 : 7000);
+}
+
+$("bannerStop").addEventListener("click", async () => {
+  $("bannerStop").disabled = true;
+  $("bannerText").textContent = "Aborting…";
+  try { await fetch("/api/abort", { method: "POST" }); }
+  catch (_) { /* the run handler will resolve the state */ }
+});
+
+// ---------- run ------------------------------------------------------------
+$("comments").addEventListener("change", pollHealth);
+
+function params() {
+  const body = { mode: $("mode").value, limit: parseInt($("limit").value || "100", 10),
+                 comments: $("comments").checked, live: $("live").checked,
+                 sort: $("sort").value, time: $("time").value };
+  const sub = $("subreddit").value.trim();
+  if (sub) body.subreddit = sub;
+  if ($("user").value.trim()) body.user = $("user").value.trim();
+  if ($("post").value.trim()) body.post = $("post").value.trim();
+  if ($("query").value.trim()) body.query = $("query").value.trim();
+  return body;
+}
+
+$("run").addEventListener("click", async () => {
+  const p = params();
+  localRunActive = true;
+  setPanelLock(true);
+  $("runStatus").className = "";
+  $("runStatus").textContent = "";
+  showBanner("run", "Scraping " + targetOf(p) + "… (pacing: 1 req/s)", true);
+  try {
+    const res = await fetch("/api/scrape", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(p) });
+    const data = await res.json();
+    if (data.aborted) {
+      $("runStatus").className = "err";
+      $("runStatus").textContent = "run aborted";
+      endRunBanner(false, "◼ run aborted");
+    } else if (!res.ok) {
+      $("runStatus").className = "err";
+      $("runStatus").textContent = data.error + (data.retryInSecs ? ` (retry in ${data.retryInSecs}s)` : "");
+      if (data.log) $("runStatus").textContent += " — " + data.log.join(" | ");
+      endRunBanner(false, "✗ " + (data.error || "run failed"));
+    } else {
+      $("runStatus").textContent = `done in ${data.durationSecs}s · ${data.totalItems} items · ${data.source}`;
+      showResult(data);
+      loadSessions();
+      endRunBanner(true, `✓ ${data.totalItems} items in ${data.durationSecs}s — ${data.source}`);
+    }
+  } catch (e) {
+    $("runStatus").className = "err";
+    $("runStatus").textContent = "request failed: " + e.message;
+    endRunBanner(false, "✗ request failed: " + e.message);
+  }
+  localRunActive = false;
+  setPanelLock(false);
+  pollHealth();
+});
+
+// ---------- result views: json | table | reddit ------------------------------
+function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
+function escAttr(s) { return esc(s).replace(/"/g, "&quot;"); }
+
+function highlightJson(text) {
+  return esc(text).replace(
+    /("(?:\\u[a-fA-F0-9]{4}|\\[^u]|[^\\"])*"(?:\s*:)?|\btrue\b|\bfalse\b|\bnull\b|-?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)/g,
+    m => {
+      let cls = "j-num";
+      if (m.startsWith("\"")) cls = m.endsWith(":") ? "j-key" : "j-str";
+      else if (m === "true" || m === "false") cls = "j-bool";
+      else if (m === "null") cls = "j-null";
+      return `<span class="${cls}">${m}</span>`;
+    });
+}
+
+function showResult(session) {
+  currentSession = session;
+  rawText = JSON.stringify(session, null, 2);
+  $("meta").textContent = `${session.totalItems ?? session.items?.length ?? 0} items · ${session.source || "?"}` +
+                          (session.durationSecs != null ? ` · ${session.durationSecs}s` : "");
+  $("download").hidden = false;
+  $("csvBtn").hidden = false;
+  $("dataBtn").hidden = false;
+  fillSummary();
+  renderView();
+  switchTab("result");
+}
+
+function setView(v) {
+  currentView = v;
+  for (const b of $("viewSwitch").querySelectorAll("button"))
+    b.classList.toggle("active", b.dataset.view === v);
+  $("filterLinesLabel").style.display = v === "json" ? "" : "none";
+  $("rdSort").hidden = v !== "reddit";
+  renderView();
+}
+$("viewSwitch").addEventListener("click", e => {
+  const b = e.target.closest("button[data-view]");
+  if (b) setView(b.dataset.view);
+});
+$("rdSort").addEventListener("change", renderView);
+
+function renderView() {
+  $("viewer").hidden = currentView !== "json";
+  $("tableWrap").hidden = currentView !== "table";
+  $("redditWrap").hidden = currentView !== "reddit";
+  if (!currentSession) {
+    if (currentView === "json") $("viewer").textContent = PLACEHOLDER;
+    else $("tableWrap").innerHTML = $("redditWrap").innerHTML =
+      `<div id="empty">${PLACEHOLDER}</div>`;
+    return;
+  }
+  if (currentView === "json") applySearch();
+  else if (currentView === "table") renderTable();
+  else renderRedditFeed();
+}
+
+// summary bar -------------------------------------------------------------------
+function fillSummary() {
+  const s = $("summary");
+  if (!currentSession || !currentSession.items) { s.hidden = true; return; }
+  const { posts, comments } = splitItems();
+  if (!posts.length && !comments.length) { s.hidden = true; return; }
+  const tot = posts.reduce((a, p) => a + (p.score || 0), 0);
+  const avg = posts.length ? (tot / posts.length).toFixed(1) : null;
+  const subs = {};
+  for (const p of posts) { const k = p.subreddit || "—"; subs[k] = (subs[k] || 0) + 1; }
+  const top = Object.entries(subs).sort((a, b) => b[1] - a[1])[0];
+  const dates = [...posts, ...comments].map(i => i.submittedAt).filter(Boolean).sort();
+  const span = dates.length > 1 ? `${fmtDate(dates[0])} → ${fmtDate(dates[dates.length - 1])}`
+               : (dates[0] ? fmtDate(dates[0]) : "");
+  let html = `<span class="chip">${posts.length} posts</span>
+              <span class="chip">${comments.length} comments</span>`;
+  if (avg !== null) html += `<span class="chip">Σ ${tot} pts · avg ${avg}</span>`;
+  if (top && Object.keys(subs).length > 1) html += `<span class="chip">${esc(top[0])} × ${top[1]}</span>`;
+  if (span) html += `<span class="chip">${esc(span)}</span>`;
+  s.innerHTML = html;
+  s.hidden = false;
+}
+
+// json view -----------------------------------------------------------------------
+function applySearch() {
+  const term = $("search").value.trim();
+  const lines = highlightJson(rawText).split("\n");
+  const el = $("viewer");
+  if (!term) {
+    el.innerHTML = lines.join("\n");
+    $("matchCount").textContent = "";
+    return;
+  }
+  const lower = term.toLowerCase();
+  const escTerm = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp("(" + escTerm + ")", "gi");
+  let matches = 0;
+  const marked = lines.map(l => l.toLowerCase().includes(lower)
+    ? (matches += (l.match(re) || []).length, l.replace(re, "<mark>$1</mark>"))
+    : l);
+  const filtered = marked.filter(l => l.includes("<mark>"));
+  $("matchCount").textContent = `${matches} match${matches === 1 ? "" : "es"}`;
+  el.innerHTML = ($("filterLines").checked ? filtered : marked).join("\n");
+}
+
+// shared helpers --------------------------------------------------------------------
+function splitItems() {
+  const items = (currentSession && currentSession.items) || [];
+  return { posts: items.filter(i => i.submissionType !== "comment"),
+           comments: items.filter(i => i.submissionType === "comment") };
+}
+
+function filterItems(arr, term) {
+  if (!term) return arr;
+  const t = term.toLowerCase();
+  return arr.filter(i => [i.title, i.bodyText, i.subreddit, i.author, i.postFlair]
+    .some(v => (v || "").toLowerCase().includes(t)));
+}
+
+function fmtDate(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return isNaN(d) ? "" : d.toLocaleString(undefined,
+    { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function timeAgo(iso) {
+  if (!iso) return "";
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (isNaN(s)) return "";
+  for (const [name, sec] of [["year", 31536000], ["month", 2592000], ["day", 86400],
+                             ["hour", 3600], ["minute", 60]]) {
+    if (s >= sec) {
+      const v = Math.floor(s / sec);
+      return `${v} ${name}${v > 1 ? "s" : ""} ago`;
+    }
+  }
+  return "just now";
+}
+
+function sortPosts(posts) {
+  const { key, dir } = tableSort;
+  return [...posts].sort((a, b) => {
+    const va = a[key], vb = b[key];
+    if (typeof va === "string" || typeof vb === "string")
+      return String(va ?? "").localeCompare(String(vb ?? "")) * dir;
+    return ((va ?? -1) - (vb ?? -1)) * dir;
+  });
+}
+
+// table view -------------------------------------------------------------------------
+function renderTable() {
+  const term = $("search").value.trim();
+  const { posts, comments } = splitItems();
+  const fp = filterItems(posts, term), fc = filterItems(comments, term);
+  $("matchCount").textContent = term
+    ? `${fp.length + fc.length} of ${posts.length + comments.length} items` : "";
+  let html = "";
+  if (fp.length) {
+    const sp = sortPosts(fp);
+    const arrow = k => tableSort.key === k
+      ? `<span class="arrow">${tableSort.dir === -1 ? " ▾" : " ▴"}</span>` : "";
+    html += `<div class="secTitle">posts (${fp.length})</div>
+      <table class="dataTable"><thead><tr>
+        <th class="sortable" data-k="score">score${arrow("score")}</th>
+        <th class="sortable" data-k="submittedAt">date${arrow("submittedAt")}</th>
+        <th>title</th><th class="sortable" data-k="subreddit">subreddit${arrow("subreddit")}</th>
+        <th class="sortable" data-k="author">author${arrow("author")}</th>
+        <th class="sortable" data-k="numComments">💬${arrow("numComments")}</th><th></th>
+      </tr></thead><tbody>` +
+      sp.map(postRow).join("") + `</tbody></table>`;
+  }
+  if (fc.length) {
+    html += `<div class="secTitle">comments (${fc.length})</div>
+      <table class="dataTable"><thead><tr>
+        <th>score</th><th>author</th><th>comment</th><th>date</th>
+      </tr></thead><tbody>` +
+      [...fc].sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).map(commentRow).join("") +
+      `</tbody></table>`;
+  }
+  $("tableWrap").innerHTML = html || `<div id="empty">no items${term ? " match" : ""}</div>`;
+}
+
+$("tableWrap").addEventListener("click", e => {
+  const th = e.target.closest("th[data-k]");
+  if (!th) return;
+  const k = th.dataset.k;
+  if (tableSort.key === k) tableSort.dir *= -1;
+  else tableSort = { key: k, dir: -1 };
+  renderTable();
+});
+
+function postRow(i) {
+  const title = `<a href="${escAttr(i.submissionUrl || "#")}" target="_blank" rel="noreferrer">${esc(i.title || "")}</a>` +
+    (i.postFlair ? ` <span class="flair">${esc(i.postFlair)}</span>` : "");
+  const ext = i.externalUrl
+    ? `<a href="${escAttr(i.externalUrl)}" target="_blank" rel="noreferrer" title="external link">↗</a>` : "";
+  return `<tr>
+    <td class="num">${i.score ?? 0}</td>
+    <td>${esc(fmtDate(i.submittedAt))}</td>
+    <td class="titleCell">${title}</td>
+    <td><span class="badgeSub">${esc(i.subreddit || "")}</span></td>
+    <td>${esc(i.author || "")}</td>
+    <td class="num">${i.numComments ?? 0}</td>
+    <td>${ext}</td></tr>`;
+}
+
+function commentRow(c) {
+  const body = esc((c.bodyText || "").slice(0, 180)) + ((c.bodyText || "").length > 180 ? "…" : "");
+  return `<tr>
+    <td class="num">${c.score ?? 0}</td>
+    <td>${esc(c.author || "")}</td>
+    <td class="snippet">${body}</td>
+    <td>${esc(fmtDate(c.submittedAt))}</td></tr>`;
+}
+
+// reddit-style feed view ----------------------------------------------------------------
+function renderRedditFeed() {
+  const term = $("search").value.trim();
+  const { posts, comments } = splitItems();
+  const fp = filterItems(posts, term), fc = filterItems(comments, term);
+  $("matchCount").textContent = term
+    ? `${fp.length + fc.length} of ${posts.length + comments.length} items` : "";
+  const by = $("rdSort").value;
+  let ordered = fp;
+  if (by === "top") ordered = [...fp].sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+  else if (by === "new") ordered = [...fp].sort((a, b) =>
+    new Date(b.submittedAt || 0) - new Date(a.submittedAt || 0));
+  let html = "";
+  if (ordered.length === 1 && comments.length) {   // post page + comment thread
+    html = `<div class="rd-thread">${redditPost(ordered[0], true)}` +
+           `<div class="rd-comments">${commentTree(fc)}</div></div>`;
+  } else if (ordered.length) {
+    html = ordered.map(p => redditPost(p, false)).join("");
+  } else if (fc.length) {
+    html = `<div class="rd-thread"><div class="rd-comments">${commentTree(fc)}</div></div>`;
+  }
+  $("redditWrap").innerHTML = html || `<div id="empty">no items${term ? " match" : ""}</div>`;
+}
+
+function redditPost(p, single) {
+  const thumb = p.thumbnailUrl
+    ? `<div class="rd-thumb"><img src="${escAttr(p.thumbnailUrl)}" alt="" loading="lazy" onerror="this.parentNode.remove()"></div>` : "";
+  const kids = (p.topComments && p.topComments.length) ? commentTree(p.topComments) : "";
+  const expandable = kids && !single;
+  const numC = p.numComments ?? (p.topComments || []).length;
+  const cbtn = expandable
+    ? `<button class="rd-cbtn">💬 ${numC} comment${numC === 1 ? "" : "s"}</button>`
+    : `<span>💬 ${numC} comment${numC === 1 ? "" : "s"}</span>`;
+  const ext = p.externalUrl
+    ? `<a href="${escAttr(p.externalUrl)}" target="_blank" rel="noreferrer">↗ link</a>` : "";
+  return `<article class="rd-post">
+    <div class="rd-votes"><span class="up">▲</span><span class="score">${p.score ?? 0}</span><span class="down">▼</span></div>
+    ${thumb}
+    <div class="rd-content">
+      <div class="rd-meta">
+        <a class="sub" href="https://www.reddit.com/${escAttr((p.subreddit || "").replace(/^\//, ""))}" target="_blank" rel="noreferrer">${esc(p.subreddit || "")}</a>
+        <span>·</span><span class="author">${esc(p.author || "")}</span>
+        <span>·</span><span>${esc(timeAgo(p.submittedAt))}</span>
+        ${p.postFlair ? `<span class="rd-flair">${esc(p.postFlair)}</span>` : ""}
+      </div>
+      <h3 class="rd-title"><a href="${escAttr(p.submissionUrl || "#")}" target="_blank" rel="noreferrer">${esc(p.title || "")}</a></h3>
+      ${p.bodyText ? `<p class="rd-selftext">${esc(p.bodyText)}</p>` : ""}
+      <div class="rd-actions">${cbtn}${ext}</div>
+      ${expandable ? `<div class="rd-comments" hidden>${kids}</div>` : ""}
+    </div>
+  </article>`;
+}
+
+function commentTree(comments) {
+  const ids = new Set(comments.map(c => "t1_" + c.submissionId));
+  const byParent = new Map();
+  const roots = [];
+  for (const c of comments) {
+    if (c.parentId && ids.has(c.parentId)) {
+      if (!byParent.has(c.parentId)) byParent.set(c.parentId, []);
+      byParent.get(c.parentId).push(c);
+    } else roots.push(c);
+  }
+  const render = (c, depth) => {
+    const kids = depth < 10 ? (byParent.get("t1_" + c.submissionId) || []) : [];
+    return `<div class="rd-c">
+      <div class="rd-c-head"><span class="toggle">[−]</span>
+        <span class="author">${esc(c.author || "[deleted]")}</span>
+        <span class="pts">${c.score ?? 0} point${(c.score ?? 0) === 1 ? "" : "s"}</span>
+        <span>· ${esc(timeAgo(c.submittedAt))}</span></div>
+      <p class="rd-c-body">${esc(c.bodyText || "")}</p>
+      ${kids.length ? `<div class="rd-children">${kids.map(k => render(k, depth + 1)).join("")}</div>` : ""}
+    </div>`;
+  };
+  return roots.map(c => render(c, 0)).join("");
+}
+
+$("redditWrap").addEventListener("click", e => {
+  const btn = e.target.closest("button.rd-cbtn");
+  if (btn) {
+    const box = btn.closest(".rd-content").querySelector(".rd-comments");
+    if (box) box.hidden = !box.hidden;
+    return;
+  }
+  const head = e.target.closest(".rd-c-head");
+  if (head) {
+    const c = head.parentNode;
+    c.classList.toggle("collapsed");
+    const t = head.querySelector(".toggle");
+    if (t) t.textContent = c.classList.contains("collapsed") ? "[+]" : "[−]";
+  }
+});
+
+// exports --------------------------------------------------------------------------------
+$("download").addEventListener("click", () => {
+  if (!currentSession) return;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([rawText], { type: "application/json" }));
+  a.download = `scrape-${currentSession.id || "result"}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast("JSON downloaded");
+});
+
+function toCSV(posts) {
+  const cols = ["submissionId", "title", "subreddit", "author", "score",
+                "numComments", "submittedAt", "submissionUrl"];
+  const cell = v => {
+    v = v == null ? "" : String(v);
+    return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+  };
+  return [cols.join(",")].concat(
+    posts.map(p => cols.map(c => cell(p[c])).join(","))).join("\n");
+}
+
+$("csvBtn").addEventListener("click", () => {
+  if (!currentSession) return;
+  const { posts } = splitItems();
+  if (!posts.length) { toast("No posts in this result", true); return; }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([toCSV(posts)], { type: "text/csv" }));
+  a.download = `scrape-${currentSession.id || "result"}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast(`CSV downloaded (${posts.length} posts)`);
+});
+
+$("dataBtn").addEventListener("click", async () => {
+  if (!currentSession) return;
+  try {
+    const res = await fetch("/api/export", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: currentSession.id }) });
+    const d = await res.json();
+    if (res.ok && d.ok)
+      toast("Saved to " + d.path.replace(/^.*reddit-scraper-pro\//, "…/"));
+    else toast(d.error || "Export failed", true);
+  } catch (e) { toast("Export failed: " + e.message, true); }
+});
+
+// search wiring (acts on the active view) ------------------------------------------------
+let searchTimer;
+$("search").addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(renderView, 150);
+});
+$("filterLines").addEventListener("change", () => { if (currentView === "json") applySearch(); });
+
+// keyboard shortcuts ------------------------------------------------------------------------
+document.addEventListener("keydown", e => {
+  if (!$("modal").hidden) return;                       // modal handles its own keys
+  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+    if (!$("run").disabled) { e.preventDefault(); $("run").click(); }
+    return;
+  }
+  const tag = (e.target.tagName || "").toLowerCase();
+  const typing = tag === "input" || tag === "select" || tag === "textarea";
+  if (e.key === "/" && !typing) { e.preventDefault(); $("search").focus(); return; }
+  if (e.key === "Enter" && typing && e.target.id !== "search" &&
+      !$("run").disabled) {
+    e.preventDefault();
+    $("run").click();
+  }
+});
+
+// ---------- sessions --------------------------------------------------------
+function targetOf(p) {
+  const sub = (p.subreddit || "").trim().replace(/^r\//, "");
+  switch (p.mode) {
+    case "subreddit": return "r/" + sub;
+    case "user": return "u/" + (p.user || "?");
+    case "post": { const m = (p.post || "").match(/comments\/([a-z0-9]+)/i); return m ? "post " + m[1] : "post"; }
+    case "query": return `"${p.query || ""}"` + (sub ? " in r/" + sub : " (site-wide)");
+    default: return "?";
+  }
+}
+
+async function loadSessions() {
+  const res = await fetch("/api/sessions");
+  const data = await res.json();
+  const rows = data.sessions || [];
+  $("empty").hidden = rows.length > 0;
+  $("sessBody").replaceChildren(...rows.map(r => {
+    const tr = document.createElement("tr");
+    const cells = [
+      new Date(r.startedAt).toLocaleString().replace(",", ""),
+      r.params.mode,
+      targetOf(r.params),
+      r.source || "",
+      r.totalItems,
+      (r.durationSecs ?? 0) + "s",
+    ];
+    cells.forEach((c, i) => {
+      const td = document.createElement("td");
+      if (i === 3) { td.className = "src"; }
+      td.textContent = c;
+      tr.appendChild(td);
+    });
+    const td = document.createElement("td");
+    td.className = "btns";
+    for (const [label, cls, fn] of [
+      ["view", "", () => viewSession(r.id)],
+      ["use settings", "", () => useParams(r.params)],
+      ["delete", "danger", () => deleteSession(r.id)],
+    ]) {
+      const b = document.createElement("button");
+      b.textContent = label;
+      if (cls) b.className = cls;
+      b.addEventListener("click", fn);
+      td.appendChild(b);
+    }
+    tr.appendChild(td);
+    return tr;
+  }));
+}
+
+async function viewSession(id) {
+  const session = await (await fetch("/api/sessions/" + id)).json();
+  showResult(session);
+}
+
+function useParams(p) {
+  $("mode").value = p.mode;
+  modeSwitch();
+  $("subreddit").value = p.subreddit || "";
+  $("user").value = p.user || "";
+  $("post").value = p.post || "";
+  $("query").value = p.query || "";
+  $("sort").value = ["hot", "new", "rising", "top"].includes(p.sort) ? p.sort : "hot";
+  $("time").value = p.time || "month";
+  $("limit").value = p.limit || 100;
+  $("comments").checked = !!p.comments;
+  $("live").checked = !!p.live;
+}
+
+async function deleteSession(id) {
+  const ok = await confirmModal("Delete session?",
+    "This permanently removes the saved result file for this session. It can't be undone.");
+  if (!ok) return;
+  try {
+    const res = await fetch("/api/sessions/" + id, { method: "DELETE" });
+    if (!res.ok) { const d = await res.json(); toast(d.error || "Delete failed", true); return; }
+    if (currentSession && currentSession.id === id) {
+      currentSession = null;
+      rawText = "";
+      $("meta").textContent = "no result yet";
+      $("download").hidden = $("csvBtn").hidden = $("dataBtn").hidden = true;
+      $("summary").hidden = true;
+      renderView();
+    }
+    toast("Session deleted");
+    loadSessions();
+  } catch (e) { toast("Delete failed: " + e.message, true); }
+}
+
+// ---------- tabs -------------------------------------------------------------
+function switchTab(which) {
+  const result = which === "result";
+  $("tabResult").className = result ? "active" : "";
+  $("tabSessions").className = result ? "" : "active";
+  $("resultPane").hidden = !result;
+  $("sessionsPane").hidden = result;
+}
+$("tabResult").addEventListener("click", () => switchTab("result"));
+$("tabSessions").addEventListener("click", () => { switchTab("sessions"); loadSessions(); });
+
+// ---------- init --------------------------------------------------------------
+pollHealth();
+loadSessions();
+</script>
+</body>
+</html>
