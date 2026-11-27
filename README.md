@@ -1,15 +1,14 @@
 # Reddit Scraper Pro (fully local)
 
-A local Reddit scraper for OpenCode: CLI + web backoffice. **No Apify, no
-Reddit API key, no AI, no dependencies.** Everything runs on your Mac — the
-server binds to 127.0.0.1, results stay on your disk.
+A local Reddit scraper for OpenCode: CLI + web backoffice. **No API keys,
+no AI, no dependencies.** Everything runs on your Mac — the server binds to
+127.0.0.1, results stay on your disk.
 
 ---
 
 ## Overview
 
-This project replaces the Apify `coding-doctor-omar/Reddit-Scraper-Pro` actor
-with code you own end-to-end. It was built in three layers:
+It is built in three layers:
 
 | Component | What it is |
 |---|---|
@@ -52,9 +51,9 @@ run ──▶ live Reddit JSON (optional, usually 403)
   subprocess → result saved as `sessions/<id>.json` + index line → UI renders
   it in JSON / Table / Reddit views
 
-Output items use the **same field names as the Apify actor's dataset**
-(`submissionId`, `title`, `bodyText`, `score`, `numComments`, `subreddit`,
-`author`, `submittedAt`, `submissionUrl`, …) for drop-in parity.
+Output items use stable, documented field names (`submissionId`, `title`,
+`bodyText`, `score`, `numComments`, `subreddit`, `author`, `submittedAt`,
+`submissionUrl`, …), so results stay compatible with downstream tooling.
 
 ### Caveats
 
@@ -149,32 +148,4 @@ reddit-scraper-pro/
 └── data/                  ← exports & CLI outputs (permanent)
 ```
 
-## Appendix: Apify MCP (removed 2026-11-26)
-
-Originally this project used Apify's MCP server running the
-`coding-doctor-omar/Reddit-Scraper-Pro` actor. It was removed to make the
-project fully local — the local scraper covers the same data. To re-enable:
-
-```sh
-opencode mcp add apify --global --url 'https://mcp.apify.com/?tools=actors%2Cdocs%2Ccoding-doctor-omar%2FReddit-Scraper-Pro'
-```
-
-plus add this to the server entry in `~/.config/opencode/opencode.jsonc`
-(the `auth_server_metadata_url` is required — Apify's 401 omits the RFC 9728
-`resource_metadata` link, so without it OpenCode can't discover the OAuth
-flow and `/mcps` just shows retry → unauthenticated):
-
-```jsonc
-"oauth": {
-  "auth_server_metadata_url": "https://console-backend.apify.com/.well-known/oauth-authorization-server",
-  "scope": "openid profile email full_api_access"
-}
-```
-
-Then `/mcps` → apify → sign in.
-
-Links: [Apify MCP docs](https://docs.apify.com/platform/integrations/mcp) ·
-[actor](https://apify.com/coding-doctor-omar/reddit-scraper-pro) ·
-[tokens](https://console.apify.com/settings/integrations)
-
-Created: 2026-11-26 · Apify removed: 2026-11-26
+Created: 2026-11-26
